@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>سیستم آنلاین و آفلاین جویا | نسخه ۷.۰</title>
+    <link rel="manifest" href="manifest.json">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-firestore-compat.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@100;300;400;700;900&display=swap');
+        body { font-family: 'Vazirmatn', sans-serif; background-color: #f3f4f6; -webkit-tap-highlight-color: transparent; }
+        .dark body { background-color: #0f172a; color: #f1f5f9; }
+        .dark .bg-card { background-color: #1e293b; }
+        .dark input, .dark select, .dark textarea { background-color: #334155; border-color: #475569; color: white; }
+        .input-std { @apply w-full p-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-500 outline-none transition dark:border-gray-600; }
+        .btn-primary { @apply bg-blue-600 text-white px-4 py-3 rounded-xl hover:bg-blue-700 transition shadow font-bold; }
+        .card { @apply bg-white dark:bg-gray-800 p-5 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700; }
+        
+        /* Mobile Optimizations */
+        @media (max-width: 768px) {
+            .mobile-hide { display: none !important; }
+            .mobile-col { flex-direction: column; }
+            .sidebar { position: fixed; bottom: 0; left: 0; right: 0; top: auto; width: 100%; height: 70px; flex-direction: row; justify-content: space-around; padding: 10px; z-index: 50; }
+            .main-content { padding-bottom: 80px; }
+            .sidebar button span { display: none; }
+            .sidebar button i { font-size: 1.5rem; }
+        }
+    </style>
+    <script>
+        tailwind.config = { darkMode: 'class', theme: { extend: { colors: { primary: '#2563eb' } } } }
+    </script>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+
+    <div id="auth-section" class="fixed inset-0 z-[60] bg-slate-900 flex items-center justify-center p-4">
+        <div class="bg-white p-6 rounded-3xl shadow-2xl w-full max-w-sm border-t-8 border-blue-600">
+            <div class="text-center mb-6">
+                <i class="fas fa-cloud text-5xl text-blue-600 mb-2"></i>
+                <h1 class="text-2xl font-black text-slate-800">سیستم آنلاین جویا</h1>
+                <p class="text-xs text-gray-500">هماهنگ‌سازی آنی بین موبایل و کامپیوتر</p>
+            </div>
+            <form onsubmit="event.preventDefault(); handleLogin();" class="space-y-3">
+                <input type="text" id="authUser" placeholder="نام کاربری" class="input-std text-center">
+                <input type="password" id="authPass" placeholder="رمز عبور" class="input-std text-center">
+                <button type="submit" id="loginBtn" class="btn-primary w-full">ورود به سیستم</button>
+            </form>
+            <div id="installContainer" class="hidden mt-4">
+                <button id="installAppBtn" class="w-full bg-slate-800 text-white py-2 rounded-xl text-sm">📲 نصب اپلیکیشن روی گوشی</button>
+            </div>
+            <p class="text-xs text-center mt-4 text-gray-400">نام کاربری پیش‌فرض: admin | رمز: 123</p>
+        </div>
+    </div>
+
+    <div id="main-app" class="hidden flex h-full mobile-col">
+        <aside class="w-64 bg-slate-900 text-white flex flex-col shadow-2xl z-20 sidebar">
+            <div class="p-4 border-b border-slate-800 mobile-hide flex items-center gap-2">
+                <div class="w-10 h-10 rounded-full bg-blue-500 flex items-center justify-center"><i class="fas fa-store"></i></div>
+                <div><h3 class="font-bold">فروشگاه</h3><p id="userRoleDisplay" class="text-xs text-gray-400"></p></div>
+            </div>
+            <nav class="flex-1 overflow-y-auto p-2 space-y-1 flex md:block justify-between w-full">
+                <button onclick="nav('dashboard')" class="w-full flex md:items-center items-center justify-center md:justify-start p-3 rounded-xl hover:bg-slate-800 transition gap-3"><i class="fas fa-home text-blue-400"></i> <span>داشبورد</span></button>
+                <button onclick="nav('pos')" class="w-full flex md:items-center items-center justify-center md:justify-start p-3 rounded-xl hover:bg-slate-800 transition gap-3 bg-blue-900/30 text-blue-200 border border-blue-800"><i class="fas fa-cash-register"></i> <span>فروش</span></button>
+                <button onclick="nav('inventory')" class="w-full flex md:items-center items-center justify-center md:justify-start p-3 rounded-xl hover:bg-slate-800 transition gap-3"><i class="fas fa-boxes text-emerald-400"></i> <span>انبار</span></button>
+                
+                <div id="adminMenu" class="contents">
+                    <button onclick="nav('reports')" class="w-full flex md:items-center items-center justify-center md:justify-start p-3 rounded-xl hover:bg-slate-800 transition gap-3"><i class="fas fa-file-invoice text-amber-400"></i> <span>گزارشات</span></button>
+                    <button onclick="nav('users')" class="w-full flex md:items-center items-center justify-center md:justify-start p-3 rounded-xl hover:bg-slate-800 transition gap-3"><i class="fas fa-users-cog text-purple-400"></i> <span>کاربران</span></button>
+                </div>
+                
+                <button onclick="logout()" class="w-full flex md:items-center items-center justify-center md:justify-start p-3 rounded-xl hover:bg-red-900/50 text-red-400 transition gap-3 md:mt-auto"><i class="fas fa-power-off"></i> <span class="mobile-hide">خروج</span></button>
+            </nav>
+        </aside>
+
+        <main class="flex-1 flex flex-col bg-gray-100 dark:bg-slate-950 overflow-hidden main-content relative">
+            <header class="bg-white dark:bg-slate-900 h-14 flex items-center justify-between px-4 shadow-sm z-10">
+                <h2 id="pageTitle" class="font-bold text-slate-800 dark:text-white">داشبورد</h2>
+                <div class="flex items-center gap-2">
+                    <span id="syncStatus" class="text-xs text-green-600 flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span> آنلاین</span>
+                </div>
+            </header>
+
+            <div id="contentArea" class="flex-1 overflow-y-auto p-4 pb-24 md:pb-4">
+                
+                <div id="sec-dashboard" class="space-y-4">
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                        <div class="card bg-blue-50 dark:bg-slate-800 border-blue-200">
+                            <div class="text-xs text-gray-500">فروش امروز</div>
+                            <div class="text-2xl font-black mt-1" id="dash-sales">0</div>
+                        </div>
+                        <div class="card bg-emerald-50 dark:bg-slate-800 border-emerald-200">
+                            <div class="text-xs text-gray-500">تعداد فاکتور</div>
+                            <div class="text-2xl font-black mt-1" id="dash-count">0</div>
+                        </div>
+                        <div class="admin-only card bg-purple-50 dark:bg-slate-800 border-purple-200">
+                            <div class="text-xs text-gray-500">موجودی کل انبار</div>
+                            <div class="text-2xl font-black mt-1" id="dash-stock">0</div>
+                        </div>
+                        <div class="admin-only card bg-amber-50 dark:bg-slate-800 border-amber-200">
+                            <div class="text-xs text-gray-500">سود تقریبی</div>
+                            <div class="text-2xl font-black mt-1" id="dash-profit">...</div>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <h3 class="font-bold mb-3 text-sm">آخرین فاکتورهای ثبت شده</h3>
+                        <div id="recentSales" class="space-y-2 text-sm"></div>
+                    </div>
+                </div>
+
+                <div id="sec-pos" class="hidden h-full flex flex-col md:flex-row gap-4">
+                    <div class="flex-1 flex flex-col gap-2 h-full">
+                        <input type="text" id="posSearch" placeholder="جستجوی کالا..." class="input-std" onkeyup="renderPosItems()">
+                        <div id="posItemsGrid" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 overflow-y-auto pb-20"></div>
+                    </div>
+                    <div class="w-full md:w-80 bg-white dark:bg-slate-900 md:shadow-xl md:border-r dark:border-slate-800 flex flex-col rounded-xl overflow-hidden fixed md:static inset-x-0 bottom-[70px] md:bottom-auto h-[300px] md:h-auto z-40 transform translate-y-full md:translate-y-0 transition-transform duration-300" id="mobileCartSheet">
+                        <div class="bg-blue-600 text-white p-2 text-center text-sm flex justify-between px-4 md:hidden" onclick="toggleMobileCart()">
+                            <span>سبد خرید (<span id="cartCountBadge">0</span>)</span>
+                            <i class="fas fa-chevron-up"></i>
+                        </div>
+                        <div class="flex-1 overflow-y-auto p-2 space-y-2" id="posCart"></div>
+                        <div class="p-4 bg-gray-50 dark:bg-slate-800 border-t">
+                            <div class="flex justify-between text-lg font-black text-blue-600"><span>جمع:</span> <span id="cartTotal">0</span></div>
+                            <button onclick="submitSale()" class="w-full bg-emerald-600 text-white py-3 rounded-xl font-bold mt-2 shadow-lg">ثبت نهایی</button>
+                        </div>
+                    </div>
+                    <button onclick="toggleMobileCart()" class="md:hidden fixed bottom-20 left-4 bg-blue-600 text-white p-4 rounded-full shadow-2xl z-30 animate-bounce">
+                        <i class="fas fa-shopping-cart"></i>
+                    </button>
+                </div>
+
+                <div id="sec-inventory" class="hidden space-y-4">
+                    <div class="card admin-only">
+                        <form id="addItemForm" class="flex flex-col md:flex-row gap-2">
+                            <input type="text" id="invName" placeholder="نام کالا" class="input-std" required>
+                            <input type="number" id="invPrice" placeholder="قیمت فروش" class="input-std w-32" required>
+                            <input type="number" id="invQty" placeholder="تعداد" class="input-std w-24" required>
+                            <button type="submit" class="bg-blue-600 text-white rounded-xl px-6 py-2"><i class="fas fa-plus"></i></button>
+                        </form>
+                    </div>
+                    <div class="grid gap-2" id="invList"></div>
+                </div>
+
+                <div id="sec-users" class="hidden space-y-4">
+                    <div class="card">
+                        <h3 class="font-bold mb-4">تعریف کاربر جدید</h3>
+                        <form id="addUserForm" class="space-y-3">
+                            <input type="text" id="newUName" placeholder="نام کاربری" class="input-std" required>
+                            <input type="password" id="newUPass" placeholder="رمز عبور" class="input-std" required>
+                            <select id="newURole" class="input-std">
+                                <option value="staff">کارمند/شاگرد (دسترسی محدود)</option>
+                                <option value="admin">مدیر (دسترسی کامل)</option>
+                            </select>
+                            <button type="submit" class="btn-primary w-full">افزودن کاربر</button>
+                        </form>
+                    </div>
+                    <div id="usersList" class="space-y-2"></div>
+                </div>
+
+                <div id="sec-reports" class="hidden">
+                    <div class="card overflow-x-auto">
+                        <table class="w-full text-right text-sm whitespace-nowrap">
+                            <thead class="bg-gray-100 dark:bg-slate-700"><tr><th class="p-3">شماره</th><th class="p-3">تاریخ</th><th class="p-3">مبلغ</th><th class="p-3">کاربر</th><th class="p-3">عملیات</th></tr></thead>
+                            <tbody id="reportBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+            </div>
+        </main>
+    </div>
+
+    <script>
+       const firebaseConfig = {
+  apiKey: "AIzaSyDdWCtmOt6_omFee1M24fvMKeJ7b6edwxw",
+  authDomain: "jouya-shop.firebaseapp.com",
+  projectId: "jouya-shop",
+  storageBucket: "jouya-shop.firebasestorage.app",
+  messagingSenderId: "324401420590",
+  appId: "1:324401420590:web:16f990034bb4192ccb42bf"
+};
+        // Initialize Firebase
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+        
+        // App State
+        let currentUser = null;
+        let inventory = [];
+        let cart = [];
+
+        // --- AUTH SYSTEM ---
+        async function handleLogin() {
+            const u = document.getElementById('authUser').value;
+            const p = document.getElementById('authPass').value;
+            const btn = document.getElementById('loginBtn');
+            
+            btn.innerText = 'در حال بررسی...';
+            
+            try {
+                // First time setup check (if empty DB)
+                if(u === 'admin' && p === '123') {
+                    // Check if any users exist
+                    const snapshot = await db.collection('users').get();
+                    if(snapshot.empty) {
+                        // Create default admin
+                        await db.collection('users').add({ username: 'admin', password: '123', role: 'admin' });
+                    }
+                }
+
+                const q = await db.collection('users').where('username', '==', u).where('password', '==', p).get();
+                
+                if (!q.empty) {
+                    currentUser = q.docs[0].data();
+                    currentUser.id = q.docs[0].id; // Save doc ID
+                    initApp();
+                } else {
+                    Swal.fire('خطا', 'نام کاربری یا رمز اشتباه است', 'error');
+                }
+            } catch (err) {
+                console.error(err);
+                Swal.fire('خطا در اتصال', 'اینترنت خود را بررسی کنید', 'error');
+            }
+            btn.innerText = 'ورود به سیستم';
+        }
+
+        function logout() {
+            location.reload();
+        }
+
+        function initApp() {
+            document.getElementById('auth-section').classList.add('hidden');
+            document.getElementById('main-app').classList.remove('hidden');
+            document.getElementById('userRoleDisplay').innerText = currentUser.role === 'admin' ? 'مدیر سیستم' : 'کارمند فروش';
+            
+            // Apply Permissions
+            if(currentUser.role !== 'admin') {
+                document.querySelectorAll('.admin-only').forEach(el => el.classList.add('hidden'));
+                document.getElementById('adminMenu').classList.add('hidden');
+            }
+
+            nav('dashboard');
+            listenRealTimeData();
+        }
+
+        // --- REAL-TIME LISTENERS (The Magic) ---
+        function listenRealTimeData() {
+            // Listen to Inventory
+            db.collection('inventory').onSnapshot(snapshot => {
+                inventory = [];
+                snapshot.forEach(doc => inventory.push({id: doc.id, ...doc.data()}));
+                renderInventory();
+                renderPosItems();
+                updateDashboard();
+            });
+
+            // Listen to Invoices (Only last 50 for performance)
+            if(currentUser.role === 'admin') {
+                db.collection('invoices').orderBy('date', 'desc').limit(50).onSnapshot(snapshot => {
+                    const invoices = [];
+                    snapshot.forEach(doc => invoices.push({id: doc.id, ...doc.data()}));
+                    renderReports(invoices);
+                    updateDashboard(invoices);
+                });
+            } else {
+                 // Staff only needs stats, handle differently or simpler listener
+                 db.collection('invoices').where('date', '>=', new Date().toISOString().slice(0,10)).onSnapshot(snap => {
+                     let todayTotal = 0;
+                     snap.forEach(doc => todayTotal += doc.data().total);
+                     document.getElementById('dash-sales').innerText = todayTotal.toLocaleString();
+                     document.getElementById('dash-count').innerText = snap.size;
+                 });
+            }
+        }
+
+        // --- NAVIGATION ---
+        function nav(id) {
+            document.querySelectorAll('#contentArea > div').forEach(el => el.classList.add('hidden'));
+            const target = document.getElementById('sec-' + id);
+            if(target) target.classList.remove('hidden');
+            document.getElementById('pageTitle').innerText = {
+                'dashboard': 'داشبورد', 'pos': 'میز فروش', 'inventory': 'مدیریت انبار', 'reports': 'گزارشات', 'users': 'مدیریت کاربران'
+            }[id];
+        }
+
+        // --- INVENTORY LOGIC ---
+        document.getElementById('addItemForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const data = {
+                name: document.getElementById('invName').value,
+                price: Number(document.getElementById('invPrice').value),
+                qty: Number(document.getElementById('invQty').value)
+            };
+            await db.collection('inventory').add(data);
+            e.target.reset();
+            Swal.fire({toast: true, position: 'top', icon: 'success', title: 'کالا اضافه شد', timer: 1500, showConfirmButton: false});
+        });
+
+        function renderInventory() {
+            const div = document.getElementById('invList');
+            div.innerHTML = '';
+            inventory.forEach(item => {
+                // Show delete button only for admin
+                const delBtn = currentUser.role === 'admin' ? 
+                    `<button onclick="deleteItem('${item.id}')" class="text-red-500 bg-red-100 p-2 rounded"><i class="fas fa-trash"></i></button>` : '';
+                
+                div.innerHTML += `
+                    <div class="card flex justify-between items-center p-3">
+                        <div>
+                            <div class="font-bold">${item.name}</div>
+                            <div class="text-xs text-gray-500">${item.qty} موجود | فی: ${item.price}</div>
+                        </div>
+                        ${delBtn}
+                    </div>
+                `;
+            });
+        }
+        
+        window.deleteItem = async (id) => {
+            if(confirm('آیا مطمئن هستید؟')) await db.collection('inventory').doc(id).delete();
+        }
+
+        // --- POS LOGIC ---
+        function renderPosItems() {
+            const search = document.getElementById('posSearch').value.toLowerCase();
+            const grid = document.getElementById('posItemsGrid');
+            grid.innerHTML = '';
+            inventory.filter(i => i.name.toLowerCase().includes(search)).forEach(item => {
+                grid.innerHTML += `
+                    <div onclick="addToCart('${item.id}')" class="bg-white dark:bg-slate-800 p-3 rounded-xl shadow border border-gray-100 dark:border-slate-700 active:scale-95 transition cursor-pointer">
+                        <div class="font-bold text-sm truncate">${item.name}</div>
+                        <div class="flex justify-between mt-2 text-xs">
+                            <span class="text-blue-600 font-bold">${item.price}</span>
+                            <span class="${item.qty > 0 ? 'text-green-500' : 'text-red-500'}">${item.qty}</span>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        window.addToCart = (id) => {
+            const item = inventory.find(x => x.id === id);
+            if(item.qty <= 0) return Swal.fire({toast: true, icon: 'warning', title: 'موجودی ندارد'});
+            
+            const exist = cart.find(x => x.id === id);
+            if(exist) {
+                if(exist.qtyInCart < item.qty) exist.qtyInCart++;
+            } else {
+                cart.push({...item, qtyInCart: 1});
+            }
+            renderCart();
+        }
+
+        function renderCart() {
+            const div = document.getElementById('posCart');
+            div.innerHTML = '';
+            let total = 0;
+            let count = 0;
+            cart.forEach((c, idx) => {
+                total += c.price * c.qtyInCart;
+                count += c.qtyInCart;
+                div.innerHTML += `
+                    <div class="flex justify-between items-center bg-gray-50 dark:bg-slate-700 p-2 rounded mb-1">
+                        <div class="text-sm">
+                            <b>${c.name}</b> <span class="text-xs text-gray-500">x${c.qtyInCart}</span>
+                        </div>
+                        <button onclick="cart.splice(${idx},1); renderCart()" class="text-red-500 px-2"><i class="fas fa-times"></i></button>
+                    </div>
+                `;
+            });
+            document.getElementById('cartTotal').innerText = total.toLocaleString();
+            document.getElementById('cartCountBadge').innerText = count;
+        }
+
+        window.submitSale = async () => {
+            if(cart.length === 0) return;
+            const total = parseInt(document.getElementById('cartTotal').innerText.replace(/,/g, ''));
+            
+            // 1. Batch write (Atomicity)
+            const batch = db.batch();
+            
+            // Reduce Stock
+            cart.forEach(c => {
+                const ref = db.collection('inventory').doc(c.id);
+                const newQty = c.qty - c.qtyInCart;
+                batch.update(ref, { qty: newQty });
+            });
+
+            // Create Invoice
+            const invoiceRef = db.collection('invoices').doc();
+            batch.set(invoiceRef, {
+                items: cart,
+                total: total,
+                date: new Date().toISOString(),
+                by: currentUser.username,
+                timestamp: firebase.firestore.FieldValue.serverTimestamp()
+            });
+
+            try {
+                await batch.commit();
+                cart = [];
+                renderCart();
+                toggleMobileCart(false);
+                Swal.fire({icon: 'success', title: 'فروش ثبت شد', showConfirmButton: false, timer: 1500});
+            } catch (err) {
+                Swal.fire('خطا', 'مشکل در ثبت اینترنت', 'error');
+            }
+        }
+
+        // --- DASHBOARD & REPORTS ---
+        function updateDashboard(invoices = []) {
+            if(currentUser.role === 'admin') {
+                // Stock Value
+                const stockVal = inventory.reduce((sum, i) => sum + (i.price * i.qty), 0);
+                document.getElementById('dash-stock').innerText = stockVal.toLocaleString();
+                
+                // Calculate today sales from passed invoices
+                const today = new Date().toISOString().slice(0,10);
+                const todayInvoices = invoices.filter(i => i.date.startsWith(today));
+                const total = todayInvoices.reduce((sum, i) => sum + i.total, 0);
+                
+                document.getElementById('dash-sales').innerText = total.toLocaleString();
+                document.getElementById('dash-count').innerText = todayInvoices.length;
+                document.getElementById('dash-profit').innerText = (total * 0.2).toLocaleString(); // Example 20% profit logic
+                
+                // Recent list
+                const list = document.getElementById('recentSales');
+                list.innerHTML = '';
+                todayInvoices.slice(0, 5).forEach(i => {
+                    list.innerHTML += `<div class="flex justify-between border-b py-1"><span>${i.by}</span><b>${i.total}</b></div>`;
+                });
+            }
+        }
+
+        function renderReports(invoices) {
+            const tbody = document.getElementById('reportBody');
+            tbody.innerHTML = '';
+            invoices.forEach(inv => {
+                tbody.innerHTML += `
+                    <tr class="border-b dark:border-slate-700">
+                        <td class="p-3 font-mono text-xs">${inv.id.slice(0,4)}...</td>
+                        <td class="p-3 text-xs">${new Date(inv.date).toLocaleDateString('fa-IR')}</td>
+                        <td class="p-3 font-bold">${inv.total}</td>
+                        <td class="p-3 text-xs text-gray-500">${inv.by}</td>
+                        <td class="p-3">
+                            <button onclick="deleteInvoice('${inv.id}')" class="text-red-500"><i class="fas fa-trash"></i></button>
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+        
+        window.deleteInvoice = async (id) => {
+            if(currentUser.role !== 'admin') return;
+            if(confirm('فاکتور حذف شود؟ (موجودی انبار برنمی‌گردد)')) {
+                await db.collection('invoices').doc(id).delete();
+            }
+        }
+
+        // --- USER MANAGEMENT ---
+        document.getElementById('addUserForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const u = document.getElementById('newUName').value;
+            const p = document.getElementById('newUPass').value;
+            const r = document.getElementById('newURole').value;
+            
+            // Check duplicate
+            const snap = await db.collection('users').where('username', '==', u).get();
+            if(!snap.empty) return Swal.fire('خطا', 'نام کاربری تکراری است', 'error');
+
+            await db.collection('users').add({ username: u, password: p, role: r });
+            e.target.reset();
+            Swal.fire('کاربر ساخته شد', '', 'success');
+            loadUsersList();
+        });
+
+        async function loadUsersList() {
+            if(currentUser.role !== 'admin') return;
+            const snap = await db.collection('users').get();
+            const div = document.getElementById('usersList');
+            div.innerHTML = '';
+            snap.forEach(doc => {
+                const u = doc.data();
+                div.innerHTML += `
+                    <div class="flex justify-between bg-white dark:bg-slate-800 p-2 rounded border">
+                        <span>${u.username} (${u.role === 'admin' ? 'مدیر' : 'کارمند'})</span>
+                        <button onclick="db.collection('users').doc('${doc.id}').delete().then(loadUsersList)" class="text-red-500"><i class="fas fa-times"></i></button>
+                    </div>
+                `;
+            });
+        }
+
+        // --- PWA INSTALL & MOBILE UI ---
+        function toggleMobileCart(forceState) {
+            const el = document.getElementById('mobileCartSheet');
+            if(forceState !== undefined) {
+                if(forceState) el.classList.remove('translate-y-full'); 
+                else el.classList.add('translate-y-full');
+            } else {
+                el.classList.toggle('translate-y-full');
+            }
+        }
+
+        // Register Service Worker
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('sw.js').then(reg => console.log('SW Registered'));
+            });
+        }
+
+        // Install Prompt
+        let deferredPrompt;
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPrompt = e;
+            document.getElementById('installContainer').classList.remove('hidden');
+        });
+
+        document.getElementById('installAppBtn').addEventListener('click', async () => {
+            if (deferredPrompt) {
+                deferredPrompt.prompt();
+                const { outcome } = await deferredPrompt.userChoice;
+                deferredPrompt = null;
+                document.getElementById('installContainer').classList.add('hidden');
+            }
+        });
+
+        // Initialize User List on Users Tab click
+        document.querySelector("button[onclick=\"nav('users')\"]").addEventListener('click', loadUsersList);
+
+    </script>
+</body>
+</html>
